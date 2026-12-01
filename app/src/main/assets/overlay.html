@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { background: transparent; color: white; font-family: sans-serif; margin: 0; overflow: hidden; }
+        #chat-container { position: absolute; bottom: 20px; left: 20px; width: 350px; height: 50%; overflow: hidden; display: flex; flex-direction: column-reverse; }
+        .chat-message { background: rgba(0,0,0,0.6); padding: 8px 12px; border-radius: 8px; margin-top: 8px; font-size: 14px; word-wrap: break-word; }
+        .username { color: #ffd700; font-weight: bold; margin-right: 5px; }
+        #stats { position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.6); padding: 12px 20px; border-radius: 12px; font-size: 16px; font-weight: bold; }
+        .stat-item { margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div id="stats">
+        <div class="stat-item">👀 Penonton: <span id="viewer-count">0</span></div>
+        <div class="stat-item">❤️ Likes: <span id="like-count">0</span></div>
+    </div>
+    <div id="chat-container"></div>
+
+    <!-- Library EulerStream buat konek ke TikTok -->
+    <script src="https://cdn.jsdelivr.net/npm/@eulerstream/euler-websocket-sdk/dist/web/index.js"></script>
+    <script>
+        // Ambil username dari URL (?user=xxxxx)
+        const urlParams = new URLSearchParams(window.location.search);
+        const TIKTOK_USER = urlParams.get('user');
+
+        const chatContainer = document.getElementById('chat-container');
+        const viewerCountEl = document.getElementById('viewer-count');
+        const likeCountEl = document.getElementById('like-count');
+        let totalLikes = 0;
+
+        async function connectTikTok() {
+            if (!TIKTOK_USER || TIKTOK_USER === "default") return;
+
+            try {
+                // Koneksi ke server TikTok via library
+                const client = new EulerStreamSDK();
+                const connection = await client.connect(TIKTOK_USER);
+
+                // Event kalau ada chat masuk
+                connection.on('chat', (event) => {
+                    const msg = document.createElement('div');
+                    msg.className = 'chat-message';
+                    msg.innerHTML = `<span class="username">${event.user.uniqueId}</span> ${event.comment}`;
+                    chatContainer.prepend(msg);
+                    
+                    // Maksimal 15 chat di layar biar ga penuh
+                    if (chatContainer.children.length > 15) {
+                        chatContainer.removeChild(chatContainer.lastChild);
+                    }
+                });
+
+                // Event kalau ada yang Like
+                connection.on('like', (event) => {
+                    totalLikes += event.count; 
+                    likeCountEl.innerText = totalLikes;
+                });
+
+                // Event update jumlah penonton
+                connection.on('viewerCount', (event) => {
+                    viewerCountEl.innerText = event.viewerCount;
+                });
+
+                // Kalau putus, coba sambung lagi
+                connection.on('disconnected', () => {
+                    setTimeout(connectTikTok, 3000);
+                });
+
+            } catch (error) {
+                console.error("Gagal konek:", error);
+                setTimeout(connectTikTok, 5000);
+            }
+        }
+
+        connectTikTok();
+    </script>
+</body>
+</html>
